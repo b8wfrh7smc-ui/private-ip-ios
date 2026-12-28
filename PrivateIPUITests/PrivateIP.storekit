@@ -1,0 +1,69 @@
+{
+  "identifier": "7B2E0001",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_locale": "en_US",
+    "_storefront": "USA"
+  },
+  "subscriptionGroups": [
+    {
+      "id": "5A1F0001",
+      "localizations": [],
+      "name": "Private IP",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "69.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6C000001",
+          "introductoryOffer": {
+            "internalID": "6C0000A1",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Private IP Yearly",
+              "displayName": "Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "privateip.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Yearly",
+          "subscriptionGroupID": "5A1F0001",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "8.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6C000002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Private IP Monthly",
+              "displayName": "Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "privateip.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Monthly",
+          "subscriptionGroupID": "5A1F0001",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
