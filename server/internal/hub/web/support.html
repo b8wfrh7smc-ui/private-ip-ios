@@ -1,0 +1,9 @@
+{{define "main"}}
+<h1>Support</h1>
+<p>The app promises an answer within 12 hours.</p>
+{{if .Threads}}<table>
+<tr><th>Customer</th><th>Last message</th><th>State</th></tr>
+{{range .Threads}}<tr><td><a href="/admin/customers/{{.CustomerID}}#end">{{.CustomerID}}</a></td><td class="clip">{{.Last}}</td>
+<td>{{if .Late $.Now}}<span class="tag bad">Late, {{ago .Since}}</span>{{else if .Waiting}}<span class="tag warn">Waiting, {{ago .Since}}</span>{{else}}<span class="tag">Answered</span>{{end}}</td></tr>{{end}}
+</table>{{else}}<p>No messages yet.</p>{{end}}
+{{end}}

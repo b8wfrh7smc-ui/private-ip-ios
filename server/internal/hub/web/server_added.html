@@ -1,0 +1,9 @@
+{{define "main"}}
+<h1>Set up {{.City}}</h1>
+<section class="card">
+  <p>Sign in to that server and run this once. It needs Ubuntu 22.04 or 24.04, or Debian 12.</p>
+  <pre>{{.Command}}</pre>
+  <p><strong>This is shown only once.</strong> It has a secret in it, so don’t share it. It comes online on the Servers page about a minute after it finishes.</p>
+  <a class="button" href="/admin/servers">Done</a>
+</section>
+{{end}}

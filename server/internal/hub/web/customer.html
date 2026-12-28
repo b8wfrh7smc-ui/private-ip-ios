@@ -1,0 +1,20 @@
+{{define "main"}}
+<h1>Customer {{.C.ID}}</h1>
+<section class="card">
+  <p>{{plan .C.Product}}{{if .C.Trial}}, on trial{{end}}. {{if .C.Revoked}}Refunded by Apple.{{else if .Active}}Paid until {{day .C.Expires}}.{{else}}Ended {{day .C.Expires}}.{{end}}</p>
+  <p><small>This is all we know about them, with the devices and messages below. Refunds are made by Apple.</small></p>
+</section>
+<h2>Devices, {{len .Devices}} of 5</h2>
+{{if .Devices}}<table>{{range .Devices}}<tr><td>{{.Name}}</td><td>Added {{.AddedDay}}</td><td class="num">
+<form method="post" action="/admin/customers/{{$.C.ID}}/devices/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link bad">Remove</button></form></td></tr>{{end}}</table>{{else}}<p>None.</p>{{end}}
+<h2>Messages</h2>
+<section class="chat">
+{{range .Messages}}<div class="{{if .FromAdmin}}us{{else}}them{{end}}"><p>{{.Text}}</p><small>{{when .At}}</small></div>{{else}}<p>None.</p>{{end}}
+</section>
+<form class="card" id="end" method="post" action="/admin/customers/{{.C.ID}}/reply"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Your answer <textarea name="text" rows="3" maxlength="4000" required></textarea></label><button>Send</button></form>
+<details class="card"><summary>Delete all data of this customer</summary>
+<p>Removes the plan, devices and messages here and disconnects them. It does not cancel their Apple subscription.</p>
+<form method="post" action="/admin/customers/{{.C.ID}}/delete"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="check"><input type="checkbox" required> I want to delete this for good</label><button class="danger">Delete</button></form></details>
+{{end}}

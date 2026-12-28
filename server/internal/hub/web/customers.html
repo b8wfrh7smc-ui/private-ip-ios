@@ -1,0 +1,10 @@
+{{define "main"}}
+<h1>Customers</h1>
+<form class="search" method="get"><label>Apple purchase number <input name="q" value="{{.Query}}"></label><button class="glass">Find</button></form>
+{{if .Query}}<p>No customer has that number.</p>
+{{else if .Customers}}<table>
+<tr><th>Purchase number</th><th>Plan</th><th>State</th><th>Paid until</th></tr>
+{{range .Customers}}<tr><td><a href="/admin/customers/{{.ID}}">{{.ID}}</a></td><td>{{plan .Product}}{{if .Trial}} (trial){{end}}</td>
+<td>{{if .Revoked}}<span class="tag bad">Refunded</span>{{else if .Active $.Now}}<span class="tag good">Active</span>{{else}}<span class="tag">Ended</span>{{end}}</td><td>{{day .Expires}}</td></tr>{{end}}
+</table>{{else}}<p>No customers yet.</p>{{end}}
+{{end}}

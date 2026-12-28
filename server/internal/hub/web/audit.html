@@ -1,0 +1,5 @@
+{{define "main"}}
+<h1>Log</h1>
+<p>What was done in this panel. Kept for 90 days.</p>
+{{if .Log}}<table>{{range .Log}}<tr><td>{{when .At}}</td><td>{{.Action}}</td></tr>{{end}}</table>{{else}}<p>Nothing yet.</p>{{end}}
+{{end}}

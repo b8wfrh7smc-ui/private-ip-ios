@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+{{if eq .Page "overview"}}<meta http-equiv="refresh" content="30">{{end}}
+<title>Private IP admin</title><link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+{{if ne .Page "login"}}
+<header>
+  <strong>Private IP</strong>
+  <nav>
+    <a href="/admin" {{if eq .Page "overview"}}class="on"{{end}}>Overview</a>
+    <a href="/admin/servers" {{if or (eq .Page "servers") (eq .Page "server_added")}}class="on"{{end}}>Servers</a>
+    <a href="/admin/customers" {{if or (eq .Page "customers") (eq .Page "customer")}}class="on"{{end}}>Customers</a>
+    <a href="/admin/support" {{if eq .Page "support"}}class="on"{{end}}>Support</a>
+    <a href="/admin/audit" {{if eq .Page "audit"}}class="on"{{end}}>Log</a>
+  </nav>
+  <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
+</header>
+{{end}}
+<main>{{template "main" .}}</main>
+</body>
+</html>
+{{define "state"}}{{if not .Node.Enabled}}<span class="tag">Turned off</span>{{else if .Node.Online .Now}}<span class="tag good">Online</span>{{else if eq .Node.PublicKey ""}}<span class="tag warn">Not set up</span>{{else}}<span class="tag bad">Offline, seen {{ago .Node.Seen}}</span>{{end}}{{end}}

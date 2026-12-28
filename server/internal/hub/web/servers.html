@@ -1,0 +1,21 @@
+{{define "main"}}
+<h1>Servers</h1>
+{{with .Error}}<p class="bad" role="alert">{{.}}</p>{{end}}
+{{if .Nodes}}<table>
+<tr><th>City</th><th>Address</th><th>State</th><th class="num">Busy</th><th class="num">Connected</th><th class="num">Traffic</th><th></th></tr>
+{{range .Nodes}}<tr><td>{{.City}}</td><td><code>{{.Host}}</code></td><td>{{template "state" (dict . $.Now)}}</td>
+<td class="num">{{percent .Load}}%</td><td class="num">{{.Active}}</td><td class="num">{{printf "%.0f" .Mbps}} Mbps</td>
+<td><details><summary>Change</summary><form method="post"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Enabled}}<button class="glass" formaction="/admin/servers/{{.ID}}/off">Turn off</button>{{else}}<button class="glass" formaction="/admin/servers/{{.ID}}/on">Turn on</button>{{end}}
+<button class="glass" formaction="/admin/servers/{{.ID}}/token">New install command</button>
+<button class="danger" formaction="/admin/servers/{{.ID}}/delete">Remove server</button></form>
+<small>Turning off or removing a server disconnects everyone on it.</small></details></td></tr>{{end}}
+</table>{{else}}<p>No servers yet.</p>{{end}}
+<h2>Add a server</h2>
+<form class="card row" method="post" action="/admin/servers">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>City <select name="city" required><option value="">Choose</option>{{range .Cities}}<option>{{.}}</option>{{end}}</select></label>
+  <label>IP address or host name <input name="host" required autocomplete="off" placeholder="203.0.113.10"></label>
+  <button>Add server</button>
+</form>
+{{end}}

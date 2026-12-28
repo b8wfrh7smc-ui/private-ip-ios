@@ -1,0 +1,16 @@
+{{define "main"}}
+<h1>Overview</h1>
+<section class="stats">
+  <a class="card" href="/admin/customers"><b>{{.Counts.Active}}</b> active plans<small>{{.Counts.Yearly}} yearly, {{.Counts.Monthly}} monthly, {{.Counts.Trial}} on trial</small></a>
+  <a class="card" href="/admin/customers"><b>{{.Counts.Devices}}</b> devices<small>{{.Connected}} connected now</small></a>
+  <a class="card" href="/admin/servers"><b>{{.Online}} of {{len .Nodes}}</b> servers online<small>Checked every 10 seconds</small></a>
+  <a class="card" href="/admin/support"><b>{{.Waiting}}</b> waiting for an answer<small {{if .Late}}class="bad"{{end}}>{{.Late}} over 12 hours</small></a>
+</section>
+<h2>Servers</h2>
+{{if .Nodes}}<table>
+<tr><th>City</th><th>State</th><th>Busy</th><th class="num">Connected</th><th class="num">Traffic</th></tr>
+{{range .Nodes}}<tr><td>{{.City}}</td><td>{{template "state" (dict . $.Now)}}</td>
+<td><meter min="0" max="100" low="70" high="85" optimum="0" value="{{percent .Load}}">{{percent .Load}}%</meter> {{percent .Load}}%</td>
+<td class="num">{{.Active}}</td><td class="num">{{printf "%.0f" .Mbps}} Mbps</td></tr>{{end}}
+</table>{{else}}<p>No servers yet. <a href="/admin/servers">Add the first one</a>.</p>{{end}}
+{{end}}

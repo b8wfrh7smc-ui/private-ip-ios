@@ -1,6 +1,7 @@
 name: iOS
 on:
   push:
+    paths-ignore: ["server/**", "**.md"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,8 +10,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: macos-26
-    timeout-minutes: 40
+    # GitHub is often short of Macs, so ask for three kinds and use whichever comes.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Logic tests
@@ -28,7 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: results
+          name: results-${{ matrix.os }}
           path: |
             shots
             build.log

@@ -1,0 +1,12 @@
+{{define "main"}}
+<section class="card login">
+  <h1>Private IP admin</h1>
+  {{if .NotSetUp}}<p>No admin yet. Run <code>privateip-hub set-admin</code> on the server.</p>{{else}}
+  {{with .Error}}<p class="bad" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="/admin/login">
+    <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+    <label>6-digit code <input name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="6" autocomplete="one-time-code" required></label>
+    <button>Sign in</button>
+  </form>{{end}}
+</section>
+{{end}}

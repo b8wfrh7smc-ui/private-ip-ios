@@ -1,0 +1,32 @@
+:root { color-scheme: dark; --bg:#050810; --card:#12182b; --edge:#2a3350; --text:#f4f6fc; --dim:#aeb6cc; --accent:#ffc296; --bad:#ff9a92; --good:#7ee2a8; --warn:#ffd98a }
+* { box-sizing: border-box }
+body { margin: 0; background: radial-gradient(900px 420px at 50% -160px, #5b341d 0, transparent 70%) no-repeat, var(--bg); color: var(--text); font: 16px/1.5 "Instrument Sans", system-ui, sans-serif }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--edge) }
+nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 }
+nav a { color: var(--dim); text-decoration: none; padding: 6px 12px; border-radius: 99px }
+nav a.on, nav a:hover { color: var(--text); background: var(--card) }
+main { max-width: 1040px; margin: 0 auto; padding: 24px }
+h1 { font-size: 30px; font-weight: 600; letter-spacing: -.02em; margin: 8px 0 20px; overflow-wrap: anywhere }
+h2 { font-size: 19px; font-weight: 600; margin: 32px 0 12px }
+a { color: var(--accent) } small { color: var(--dim) } .bad { color: var(--bad) }
+.card { display: block; background: var(--card); border: 1px solid var(--edge); border-radius: 20px; padding: 20px; margin-bottom: 14px }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px }
+.stats a { color: var(--text); text-decoration: none; margin: 0 } .stats b { display: block; font-size: 30px; font-weight: 600 } .stats small { display: block; margin-top: 4px }
+table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 16px; overflow: hidden }
+th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--edge); vertical-align: top } tr:last-child td { border: 0 }
+th { color: var(--dim); font-size: 14px; font-weight: 500 } .num { text-align: right; font-variant-numeric: tabular-nums }
+.clip { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tag { padding: 3px 10px; border-radius: 99px; background: #232b45; font-size: 14px; white-space: nowrap } .tag.good { color: var(--good) } .tag.warn { color: var(--warn) }
+label { display: block; color: var(--dim); font-size: 14px; margin-bottom: 14px } .check { color: var(--text) }
+input:not([type=checkbox]):not([type=hidden]), select, textarea { display: block; width: 100%; margin-top: 6px; padding: 11px 14px; font: inherit; font-size: 16px; color: var(--text); background: #0a0f1e; border: 1px solid var(--edge); border-radius: 12px }
+button, .button { display: inline-block; font: inherit; font-weight: 600; padding: 10px 20px; border: 0; border-radius: 99px; color: #3a1505; background: linear-gradient(#ffe3c8, #ffa36a); cursor: pointer; text-decoration: none }
+button.glass { color: var(--text); background: #26304e } button.danger { color: #3b0905; background: var(--bad) } button.link { background: none; color: var(--accent); padding: 4px } button.link.bad { color: var(--bad) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 14px; align-items: end } .row button { margin-bottom: 14px }
+.search { display: flex; gap: 12px; align-items: end } .search label { flex: 1; max-width: 340px } .search button { margin-bottom: 14px }
+details form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 } summary { cursor: pointer }
+pre { background: #0a0f1e; padding: 14px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere }
+.chat { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px } .chat div { max-width: 75% } .chat p { margin: 0 0 2px; padding: 10px 16px; border-radius: 18px; background: #26304e; white-space: pre-wrap; overflow-wrap: anywhere }
+.chat .us { align-self: flex-end; text-align: right } .chat .us p { background: linear-gradient(#ffe3c8, #ffb480); color: #3a1505; text-align: left }
+.login { max-width: 380px; margin: 12vh auto 0 }
+@media (max-width: 720px) { .row { grid-template-columns: 1fr } main { padding: 16px } table { display: block; overflow-x: auto } }
