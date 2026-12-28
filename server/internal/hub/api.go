@@ -3,6 +3,7 @@ package hub
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -84,7 +85,7 @@ func (h *Hub) addDevice(w http.ResponseWriter, r *http.Request) {
 		bad(w, http.StatusTooManyRequests, "slow_down")
 		return
 	}
-	var in struct{ Transaction, PublicKey, Name string }
+	var in struct{ Transaction, PublicKey, Name, Replace string }
 	if !decode(w, r, &in) {
 		return
 	}
@@ -107,7 +108,23 @@ func (h *Hub) addDevice(w http.ResponseWriter, r *http.Request) {
 	if name != "iPad" {
 		name = "iPhone" // only the kind of device, never the name its owner gave it
 	}
+	// Someone at the limit can swap one of their own devices for this one.
+	if in.Replace != "" {
+		if err := h.store.deleteDevice(c.ID, in.Replace); err != nil && !errors.Is(err, errNotFound) {
+			fail(w, err)
+			return
+		}
+	}
 	d, token, err := h.store.addDevice(c.ID, name, in.PublicKey, h.now())
+	if errors.Is(err, errTooMany) {
+		list, err := h.deviceList(c.ID, "")
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, http.StatusConflict, map[string]any{"error": "too_many_devices", "devices": list})
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -116,21 +133,27 @@ func (h *Hub) addDevice(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusCreated, map[string]any{"token": token, "id": d.ID, "ipv4": d.IPv4(), "ipv6": d.IPv6()})
 }
 
+type deviceJSON struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Added   string `json:"added"`
+	Current bool   `json:"current"`
+}
+
+func (h *Hub) deviceList(customerID, current string) ([]deviceJSON, error) {
+	list, err := h.store.devices(customerID)
+	out := []deviceJSON{}
+	for _, d := range list {
+		out = append(out, deviceJSON{d.ID, d.Name, d.AddedDay, d.ID == current})
+	}
+	return out, err
+}
+
 func (h *Hub) listDevices(w http.ResponseWriter, r *http.Request, me device) {
-	list, err := h.store.devices(me.CustomerID)
+	out, err := h.deviceList(me.CustomerID, me.ID)
 	if err != nil {
 		fail(w, err)
 		return
-	}
-	type item struct {
-		ID      string `json:"id"`
-		Name    string `json:"name"`
-		Added   string `json:"added"`
-		Current bool   `json:"current"`
-	}
-	out := []item{}
-	for _, d := range list {
-		out = append(out, item{d.ID, d.Name, d.AddedDay, d.ID == me.ID})
 	}
 	reply(w, http.StatusOK, map[string]any{"devices": out, "max": maxDevices})
 }

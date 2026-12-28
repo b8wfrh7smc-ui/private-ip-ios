@@ -2,16 +2,10 @@ import Observation
 import PrivateIPCore
 import StoreKit
 
-struct Entitlement: Equatable {
-    let productID: String
-    let expires: Date
-    let isTrial: Bool
-    let renews: Bool
-}
-
 /// Subscriptions through Apple. Prices always come from the App Store, never from the code.
 @MainActor @Observable
-final class PlanStore {
+final class PlanStore: PlanSource {
+    enum Purchase { case active, waitingForApproval, cancelled }
     static let monthlyID = "privateip.monthly", yearlyID = "privateip.yearly"
 
     private(set) var monthly: Product?
@@ -21,8 +15,14 @@ final class PlanStore {
     private(set) var entitlement: Entitlement?
     private(set) var loadFailed = false
     @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var firstCheck: Task<Void, Never>?
+    /// Proof for our server, signed by Apple.
+    @ObservationIgnored private(set) var signedPurchase: SignedPurchase?
+    /// Called when Apple reports a renewal, refund or approval.
+    @ObservationIgnored var onUpdate: (@MainActor () async -> Void)?
 
-    var isActive: Bool { entitlement.map { $0.expires > .now } ?? false }
+    /// Apple only lists plans that are running, including the extra days after a failed card.
+    var isActive: Bool { entitlement != nil }
     var product: Product? { entitlement?.productID == Self.monthlyID ? monthly : yearly }
 
     func start() async {
@@ -31,11 +31,17 @@ final class PlanStore {
                 for await update in Transaction.updates {
                     if case .verified(let transaction) = update { await transaction.finish() }
                     await self?.refreshEntitlement()
+                    await self?.onUpdate?()
                 }
             }
         }
+        await ready()
         await loadProducts()
-        await refreshEntitlement()
+    }
+
+    func ready() async {
+        if firstCheck == nil { firstCheck = Task { await refreshEntitlement() } }
+        await firstCheck?.value
     }
 
     func loadProducts() async {
@@ -57,13 +63,18 @@ final class PlanStore {
         }
     }
 
-    /// True once the plan is active. False if the user backed out or Apple is waiting for approval.
-    func buy(_ product: Product) async throws -> Bool {
-        guard case .success(let result) = try await product.purchase(), case .verified(let transaction) = result else { return false }
-        await transaction.finish()
-        await refreshEntitlement()
-        await refreshTrial()
-        return isActive
+    func buy(_ product: Product) async throws -> Purchase {
+        switch try await product.purchase() {
+        case .success(let result):
+            guard case .verified(let transaction) = result else { throw StoreKitError.unknown }
+            await transaction.finish()
+            await refreshEntitlement()
+            await refreshTrial()
+            return .active
+        case .pending: return .waitingForApproval
+        case .userCancelled: return .cancelled
+        @unknown default: return .cancelled
+        }
     }
 
     func restore() async throws -> Bool {
@@ -74,14 +85,17 @@ final class PlanStore {
 
     func refreshEntitlement() async {
         var found: Entitlement?
+        var proof: SignedPurchase?
         for await result in Transaction.currentEntitlements {
             guard case .verified(let t) = result, t.revocationDate == nil, let expires = t.expirationDate,
                   [Self.monthlyID, Self.yearlyID].contains(t.productID) else { continue }
             if let found, found.expires > expires { continue }
             found = Entitlement(productID: t.productID, expires: expires, isTrial: t.offer?.type == .introductory,
                                 renews: await willRenew(t))
+            proof = SignedPurchase(jws: result.jwsRepresentation, originalID: String(t.originalID), transactionID: String(t.id))
         }
-        entitlement = found
+        signedPurchase = proof
+        if entitlement != found { entitlement = found }
     }
 
     private func willRenew(_ transaction: Transaction) async -> Bool {

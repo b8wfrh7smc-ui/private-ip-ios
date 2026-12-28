@@ -102,7 +102,7 @@ struct FixView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("AI tested \(tests.count) servers and chose \(server.shortName)").font(.app(17, .semibold)).foregroundStyle(.white)
                 HStack(alignment: .bottom, spacing: 4) {
-                    ForEach(tests) { test in
+                    ForEach(shown(tests, server)) { test in
                         let isChosen = test.location == server
                         VStack(spacing: 7) {
                             Text(test.works ? test.latencyMs.map { "\($0) ms" } ?? "Works" : "Blocked")
@@ -120,6 +120,14 @@ struct FixView: View {
         }
     }
 
+    /// Five fit on the screen: the chosen one, then the ones that were blocked, then the fastest.
+    private func shown(_ tests: [ServerTest], _ server: Location) -> [ServerTest] {
+        guard tests.count > 5 else { return tests }
+        let rank = { (t: ServerTest) in t.location == server ? -2 : t.works ? t.latencyMs ?? Int.max : -1 }
+        let keep = Set(tests.sorted { rank($0) < rank($1) }.prefix(5).map(\.id))
+        return tests.filter { keep.contains($0.id) }
+    }
+
     // MARK: Not fixed
 
     private func notFixed(_ problem: Problem, _ title: String, _ reason: String, _ tests: [ServerTest]) -> some View {
@@ -129,7 +137,7 @@ struct FixView: View {
             if !tests.isEmpty {
                 Card {
                     HStack(alignment: .top, spacing: 4) {
-                        ForEach(tests) { test in
+                        ForEach(tests.prefix(5)) { test in
                             VStack(spacing: 8) {
                                 Image(systemName: "xmark").foregroundStyle(Theme.bad).frame(width: 44, height: 44).background(Theme.bad.opacity(0.28), in: Circle())
                                 Text(test.location.shortName).font(.app(13)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.7)

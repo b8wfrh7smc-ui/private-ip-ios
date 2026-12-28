@@ -1,3 +1,4 @@
+import PrivateIPCore
 import SwiftUI
 
 struct SettingsView: View {
@@ -14,6 +15,13 @@ struct SettingsView: View {
                     toggle("arrow.clockwise", "Auto reconnect", "Comes back by itself", $model.settings.autoReconnect)
                     RowDivider()
                     toggle("wifi", "Public Wi-Fi", "Turns on by itself", $model.settings.publicWiFi)
+                    if model.settings.publicWiFi {
+                        RowDivider()
+                        NavigationLink { TrustedWiFiView() } label: {
+                            InfoRow(icon: "house", title: "Trusted Wi-Fi", detail: model.settings.trustedWiFi.isEmpty ? "None yet" : model.settings.trustedWiFi.joined(separator: ", ")) { Chevron() }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     RowDivider()
                     toggle("sparkles", "AI auto fix", "Slow speed and drops", $model.settings.aiAutoFix)
                 }
@@ -43,5 +51,40 @@ struct SettingsView: View {
 
     private func toggle(_ icon: String, _ title: String, _ detail: String, _ value: Binding<Bool>) -> some View {
         Toggle(isOn: value) { InfoRow(icon: icon, title: title, detail: detail) }.tint(Color(hex: 0xFFA36A))
+    }
+}
+
+/// Wi-Fi where the VPN does not turn on by itself, like home.
+struct TrustedWiFiView: View {
+    @Environment(AppModel.self) private var model
+    @State private var current: String?
+
+    var body: some View {
+        Page(title: "Trusted Wi-Fi", subtitle: "The VPN won’t turn on by itself here.") {
+            if !model.settings.trustedWiFi.isEmpty {
+                Card {
+                    VStack(spacing: 0) {
+                        ForEach(model.settings.trustedWiFi, id: \.self) { name in
+                            if name != model.settings.trustedWiFi.first { RowDivider() }
+                            InfoRow(icon: "wifi", title: name, detail: "Trusted") {
+                                Button("Remove") { model.settings.trustedWiFi.removeAll { $0 == name } }.font(.app(15, .semibold)).foregroundStyle(Theme.bad)
+                            }
+                        }
+                    }
+                }
+            }
+            if let current, !model.settings.trustedWiFi.contains(current) {
+                Button("Trust \(current)") { add(current) }.buttonStyle(GlassButtonStyle())
+            }
+            AIBar(placeholder: "Type a Wi-Fi name", showsSparkle: false) { add($0) }
+            Text("The names stay on this iPhone.").font(.app(14)).foregroundStyle(Theme.secondary)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task { current = await WiFi.current().name }
+    }
+
+    private func add(_ text: String) {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty, !model.settings.trustedWiFi.contains(name) { model.settings.trustedWiFi.append(name) }
     }
 }

@@ -13,6 +13,7 @@ struct RootView: View {
             switch cover {
             case .paywall: PaywallFlow()
             case .fix: FixView()
+            case .deviceLimit: DeviceLimitView()
             }
         }
         .alert("Private IP", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {

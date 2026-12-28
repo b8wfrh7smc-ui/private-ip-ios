@@ -3,12 +3,21 @@ import XCTest
 
 private let site = URL(string: "https://example.com")!
 
+extension Tunnel {
+    func askPermission() async -> Bool { true }
+    func isMetered() async -> Bool { false }
+    func state() async -> TunnelState { .off }
+    func states() -> AsyncStream<TunnelState> { AsyncStream { $0.finish() } }
+    func use(_ options: VPNOptions) async {}
+    func remove() async {}
+}
+
 /// Scriptable fake: which servers connect, open the site, and stay up.
 private actor Fake: Tunnel, NetworkChecker {
     nonisolated let isDemo = false
     var current: Location?
     var history: [Location] = []
-    var opensIn: [Location] = [], refuses: [Location] = [], stableIn: [Location] = Location.all
+    var opensIn: [Location] = [], refuses: [Location] = [], stableIn: [Location] = Location.demo
     var statuses: ServerStatuses = [:]
     var speeds: [Location: Double] = [:]
     var down = false, login = false
@@ -18,7 +27,7 @@ private actor Fake: Tunnel, NetworkChecker {
 
     init(current: Location? = .newYork, _ setUp: (isolated Fake) -> Void = { _ in }) async {
         self.current = current
-        for (i, l) in Location.all.enumerated() { statuses[l.id] = ServerStatus(latencyMs: 30 + i * 20, load: 0.2) }
+        for (i, l) in Location.demo.enumerated() { statuses[l.id] = ServerStatus(latencyMs: 30 + i * 20, load: 0.2) }
         setUp(self)
     }
     func connect(to l: Location) async throws {
@@ -27,7 +36,7 @@ private actor Fake: Tunnel, NetworkChecker {
         current = l; history.append(l)
     }
     func disconnect() { current = nil }
-    func measureServers() -> ServerStatuses { statuses }
+    func measureServers() -> Fleet { Fleet(locations: Location.demo, statuses: statuses) }
     func measureSpeedMbps() -> Double? { current.flatMap { speeds[$0] } }
     func check(site: URL) -> SiteCheck {
         guard let current else { return .blocked }
@@ -36,7 +45,7 @@ private actor Fake: Tunnel, NetworkChecker {
         if flaky == current, visits[current]! > 1 { return .blocked }
         return opensIn.contains(current) ? .opens : .blocked
     }
-    func needsWiFiLogin() -> Bool { login }
+    func needsWiFiLogin() -> Bool { login && current == nil }
     func isStable() -> Bool { current.map(stableIn.contains) ?? false }
 }
 
@@ -111,6 +120,13 @@ final class FixEngineTests: XCTestCase {
         guard case .notFixed = try await run(same, .slow) else { return XCTFail("1 Mbps more is not a fix") }
         let unknown = await Fake()
         guard case .notFixed = try await run(unknown, .slow) else { return XCTFail("no measurement is not a fix") }
+        let noBefore = await Fake { $0.speeds = [.losAngeles: 200] }
+        guard case .notFixed = try await run(noBefore, .slow) else { return XCTFail("can't say faster without knowing the old speed") }
+        let third = await Fake { $0.speeds = [.newYork: 20, .losAngeles: 15, .amsterdam: 90] }
+        guard case .fixed(_, .amsterdam, _, _, _) = try await run(third, .slow) else { return XCTFail("tries more than one server") }
+        let off = await Fake(current: nil) { $0.speeds = [.newYork: 50] }
+        guard case .fixed(let title, .newYork, nil, _, _) = try await run(off, .slow, from: nil) else { return XCTFail() }
+        XCTAssertFalse(title.contains("aster"), "nothing to compare with")
     }
 
     func testDrops() async throws {
@@ -171,8 +187,8 @@ final class FixEngineTests: XCTestCase {
 final class SmallThingsTests: XCTestCase {
     func testPickerUsesLoadAndSkipsUnmeasured() {
         let s: ServerStatuses = ["us-nyc": .init(latencyMs: 36, load: 0.95), "us-lax": .init(latencyMs: 38, load: 0.1)]
-        XCTAssertEqual(ServerPicker.ranked(s), [.losAngeles, .newYork])
-        XCTAssertNil(ServerPicker.fastest([:]))
+        XCTAssertEqual(ServerPicker.ranked(s, among: Location.demo), [.losAngeles, .newYork])
+        XCTAssertEqual(ServerPicker.ranked([:], among: Location.demo), [])
     }
 
     func testHelpInput() {
@@ -201,6 +217,53 @@ final class SmallThingsTests: XCTestCase {
         XCTAssertEqual(RenewalReminder.date(paymentOn: now + 365 * day, isTrial: false, now: now), now + 358 * day)
         XCTAssertEqual(RenewalReminder.date(paymentOn: now + 7 * day, isTrial: true, now: now), now + 5 * day)
         XCTAssertNil(RenewalReminder.date(paymentOn: now + 3 * day, isTrial: false, now: now))
+    }
+
+    func testSiteAnswers() {
+        XCTAssertEqual(SiteCheck.from(status: 200), .opens)
+        XCTAssertEqual(SiteCheck.from(status: 404), .opens)
+        for s in [403, 429, 451] { XCTAssertEqual(SiteCheck.from(status: s), .blocked) }
+        XCTAssertEqual(SiteCheck.from(status: 503), .down)
+        XCTAssertEqual(SiteCheck.from(status: nil), .blocked)
+        XCTAssertEqual(SiteCheck.from(status: nil, nameNotFound: true), .down)
+    }
+
+    func testOnDemandRules() {
+        func rules(_ o: VPNOptions, on: Bool, here: String? = nil, reads: Bool = true) -> [OnDemandRule] {
+            OnDemandRule.rules(o, wantsOn: on, offHere: here, canReadWiFi: reads)
+        }
+        XCTAssertEqual(rules(.init(), on: true), [.connectAlways])
+        XCTAssertEqual(rules(.init(), on: false), [.connectOnWiFi, .ignoreRest])
+        XCTAssertEqual(rules(.init(trustedWiFi: ["Home"]), on: false, here: "Cafe"), [.ignoreWiFi(["Home", "Cafe"]), .connectOnWiFi, .ignoreRest])
+        XCTAssertEqual(rules(.init(autoReconnect: false, trustedWiFi: ["Home"]), on: true), [.ignoreWiFi(["Home"]), .connectOnWiFi, .ignoreRest])
+        XCTAssertEqual(rules(.init(), on: false, reads: false), [], "must not come back on right after the user turned it off")
+        XCTAssertEqual(rules(.init(publicWiFi: false), on: false), [])
+        XCTAssertEqual(rules(.init(autoReconnect: false, publicWiFi: false), on: true), [])
+    }
+
+    func testWireGuardStatus() {
+        let now = Date(timeIntervalSince1970: 1000)
+        XCTAssertEqual(WireGuardStatus.answerAge("public_key=ab\nlast_handshake_time_sec=940\nlast_handshake_time_nsec=5\n", now: now), 60)
+        XCTAssertNil(WireGuardStatus.answerAge("last_handshake_time_sec=0\n", now: now))
+        XCTAssertNil(WireGuardStatus.answerAge(nil, now: now))
+    }
+
+    func testFirstAnswer() async {
+        let quick = await firstAnswer(timeout: 5, fallback: 0) { done in done(1); done(2) }
+        XCTAssertEqual(quick, 1)
+        let silent = await firstAnswer(timeout: 0.05, fallback: 9) { _ in }
+        XCTAssertEqual(silent, 9)
+        let task = Task { await firstAnswer(timeout: 60, fallback: 7) { _ in } }
+        task.cancel()
+        let cancelled = await task.value
+        XCTAssertEqual(cancelled, 7)
+    }
+
+    func testOldSettingsStillLoad() throws {
+        let old = #"{"onboarded":true,"allowedVPN":true,"killSwitch":true,"locationID":"x"}"#
+        let s = try JSONDecoder().decode(AppSettings.self, from: Data(old.utf8))
+        XCTAssertTrue(s.onboarded && s.killSwitch && s.autoReconnect)
+        XCTAssertEqual(s.trustedWiFi, [])
     }
 
     func testClock() {

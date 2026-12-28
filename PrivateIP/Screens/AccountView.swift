@@ -30,7 +30,7 @@ struct AccountView: View {
                             .tint(Color(hex: 0xFFA36A))
                             RowDivider()
                             NavigationLink { DevicesView() } label: {
-                                InfoRow(icon: "iphone", title: "Devices", detail: "1 of 5") { Chevron() }
+                                InfoRow(icon: "iphone", title: "Devices", detail: "Up to 5") { Chevron() }
                             }
                             .buttonStyle(.plain)
                         }
@@ -40,7 +40,7 @@ struct AccountView: View {
                     Button("See the price") { model.cover = .paywall }.buttonStyle(PrimaryButtonStyle()).padding(.top, 6)
                 }
                 RestoreButton()
-                Button("Delete my data") { confirmsDelete = true }.buttonStyle(LinkButtonStyle(color: Theme.bad))
+                Button(model.isDeleting ? "Deleting…" : "Delete my data") { confirmsDelete = true }.buttonStyle(LinkButtonStyle(color: Theme.bad)).disabled(model.isDeleting)
             }
         }
         .manageSubscriptionsSheet(isPresented: $managing)
@@ -48,9 +48,9 @@ struct AccountView: View {
             if !open { Task { await plan.refreshEntitlement(); await model.updateReminder() } }
         }
         .confirmationDialog("Delete my data?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button("Delete my data", role: .destructive) { model.deleteMyData() }
+            Button("Delete my data", role: .destructive) { Task { await model.deleteMyData() } }
         } message: {
-            Text("This clears your settings and messages from this iPhone. It does not cancel your plan. Use “Manage or cancel” for that.")
+            Text("This deletes your devices, messages and settings from our server and this iPhone, and turns the VPN off. It does not cancel your plan. Use “Manage or cancel” for that.")
         }
     }
 
@@ -67,12 +67,59 @@ struct AccountView: View {
 }
 
 struct DevicesView: View {
+    @Environment(AppModel.self) private var model
+    @State private var removing: DeviceInfo?
+
     var body: some View {
         Page(title: "Devices", subtitle: "Up to 5 on the same Apple ID.") {
-            Card { InfoRow(icon: "iphone", title: "This iPhone", detail: "In use now", filled: true) }
+            if model.hubFailed { Text("Couldn’t load your devices. Check your internet.").font(.app(15)).foregroundStyle(Theme.secondary) }
+            if !model.devices.isEmpty { DeviceList(devices: model.devices) { removing = $0 } }
             Text("To add a device, install Private IP there and tap Restore purchase.")
                 .font(.app(15)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
         }
         .navigationTitle("Account").navigationBarTitleDisplayMode(.inline)
+        .task { await model.loadDevices() }
+        .refreshable { await model.loadDevices() }
+        .confirmationDialog("Remove this device?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { device in
+            Button("Remove", role: .destructive) { Task { await model.remove(device) } }
+        } message: { _ in Text("Its VPN stops working.") }
+    }
+}
+
+/// Shown when a sixth device tries to connect.
+struct DeviceLimitView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationStack {
+            Page(title: "5 devices in use", subtitle: "Remove one to use this iPhone.") {
+                DeviceList(devices: model.devices) { device in Task { await model.replace(device) } }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { model.cover = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private struct DeviceList: View {
+    let devices: [DeviceInfo]
+    let onRemove: (DeviceInfo) -> Void
+
+    var body: some View {
+        Card {
+            VStack(spacing: 0) {
+                ForEach(devices) { device in
+                    if device != devices.first { RowDivider() }
+                    InfoRow(icon: "iphone", title: device.current ? "This iPhone" : device.name,
+                            detail: device.current ? "In use now" : "Added \(device.added)", filled: device.current) {
+                        if !device.current { Button("Remove") { onRemove(device) }.font(.app(15, .semibold)).foregroundStyle(Theme.bad) }
+                    }
+                }
+            }
+        }
     }
 }

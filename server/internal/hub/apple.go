@@ -65,12 +65,22 @@ func (v appleVerifier) notification(jws string) (c customer, ok bool, err error)
 	var n struct {
 		Data struct {
 			Transaction string `json:"signedTransactionInfo"`
+			Renewal     string `json:"signedRenewalInfo"`
 		} `json:"data"`
 	}
 	if err = v.verify(jws, &n); err != nil || n.Data.Transaction == "" {
 		return
 	}
-	c, err = v.transaction(n.Data.Transaction)
+	if c, err = v.transaction(n.Data.Transaction); err != nil || n.Data.Renewal == "" {
+		return c, err == nil, err
+	}
+	// Apple gives people extra days when a card fails. They keep the VPN for that time.
+	var r struct {
+		Grace int64 `json:"gracePeriodExpiresDate"`
+	}
+	if err = v.verify(n.Data.Renewal, &r); err == nil && r.Grace > c.Expires.UnixMilli() {
+		c.Expires = time.UnixMilli(r.Grace)
+	}
 	return c, err == nil, err
 }
 

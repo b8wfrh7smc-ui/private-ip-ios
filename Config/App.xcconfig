@@ -1,0 +1,11 @@
+// The only file to change for your own app.
+
+// Your bundle ID. The tunnel extension gets the same one with ".tunnel" at the end.
+APP_BUNDLE_ID = com.example.privateip
+
+// Your Apple team ID, 10 letters and numbers.
+DEVELOPMENT_TEAM =
+
+// Your hub, for example vpn.example.com. Only the name, without https.
+// While this is empty the app runs as a demo that protects nothing, and says so.
+HUB_HOST =

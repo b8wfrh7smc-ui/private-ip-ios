@@ -64,8 +64,8 @@ public struct FixEngine: Sendable {
     private func fixSite(_ url: URL, current: Location?, start: Date, progress: @escaping Progress) async throws -> FixOutcome {
         var steps = Steps(["Checking the site", "Testing other servers", "Check the site opens"], progress)
         await steps.run(0, "Opening it now")
-        let statuses = await tunnel.measureServers()
-        let ranked = ServerPicker.ranked(statuses)
+        let fleet = await tunnel.measureServers()
+        let ranked = fleet.ranked
         guard let first = current ?? ranked.first else { return await noServers(&steps, at: 0) }
 
         if current == nil {
@@ -79,7 +79,7 @@ public struct FixEngine: Sendable {
             await steps.finish(1, "Not needed")
             await steps.finish(2, "Checked")
             return .fixed(title: "Site opens", server: first, from: nil,
-                          tests: [test(first, true, statuses)], seconds: seconds(since: start))
+                          tests: [test(first, true, fleet)], seconds: seconds(since: start))
         case .down:
             await steps.fail(0, title: "Site is down", "It does not answer anyone")
             return .notFixed(title: "Site is down", reason: "The site itself is not working.\nChanging server will not help.", tests: [])
@@ -87,7 +87,7 @@ public struct FixEngine: Sendable {
             await steps.finish(0, title: "Site is blocked in \(first.city)", "Found it")
         }
 
-        var tests = [test(first, false, statuses)]
+        var tests = [test(first, false, fleet)]
         let others = ranked.filter { $0 != first }
         let total = others.count + 1
         await steps.run(1, "1 of \(total) done")
@@ -99,7 +99,7 @@ public struct FixEngine: Sendable {
             } else {
                 works = false
             }
-            tests.append(test(location, works, statuses))
+            tests.append(test(location, works, fleet))
             await steps.run(1, "\(tests.count) of \(total) done")
         }
 
@@ -111,12 +111,12 @@ public struct FixEngine: Sendable {
             if await connects(candidate), await network.check(site: url) == .opens {
                 await steps.finish(2, "It opens")
                 return .fixed(title: "Site unblocked", server: candidate, from: first,
-                              tests: ordered(tests), seconds: seconds(since: start))
+                              tests: ordered(tests, fleet), seconds: seconds(since: start))
             }
             tests = tests.map { $0.location == candidate ? ServerTest(location: candidate, works: false, latencyMs: $0.latencyMs) : $0 }
         }
         await steps.fail(1, "No server could open it")
-        return .notFixed(title: "Still blocked", reason: "This site blocks all our servers.\nWe won’t pretend it’s fixed.", tests: ordered(tests))
+        return .notFixed(title: "Still blocked", reason: "It didn’t open on any of our servers.\nWe won’t pretend it’s fixed.", tests: ordered(tests, fleet))
     }
 
     // MARK: Slow speed
@@ -125,22 +125,28 @@ public struct FixEngine: Sendable {
         var steps = Steps(["Measuring your speed", "Finding a faster server", "Check it is faster"], progress)
         await steps.run(0, "Testing now")
         let before = current == nil ? nil : await tunnel.measureSpeedMbps()
+        if current != nil, before == nil {
+            // Without this number we could never honestly say "faster".
+            await steps.fail(0, "Couldn’t measure it")
+            return .notFixed(title: "Couldn’t test", reason: "We couldn’t measure your speed.\nCheck your internet and try again.", tests: [])
+        }
         await steps.finish(0, before.map { "\(Int($0.rounded())) Mbps" } ?? "VPN is off")
         try Task.checkCancellation()
 
         await steps.run(1, "Testing servers")
-        let statuses = await tunnel.measureServers()
-        guard let best = ServerPicker.fastest(statuses, among: Location.all.filter { $0 != current }) else {
-            return await noServers(&steps, at: 1)
-        }
-        await steps.finish(1, "\(best.city) looks best")
-        try Task.checkCancellation()
+        let fleet = await tunnel.measureServers()
+        let candidates = fleet.ranked.filter { $0 != current }.prefix(3)
+        guard !candidates.isEmpty else { return await noServers(&steps, at: 1) }
 
-        await steps.run(2, "Testing \(best.city)")
-        if await connects(best), let after = await tunnel.measureSpeedMbps(), after > (before ?? 0) * 1.1 {
+        for location in candidates {
+            try Task.checkCancellation()
+            await steps.finish(1, "Trying \(location.city)")
+            await steps.run(2, "Testing \(location.city)")
+            guard await connects(location), let after = await tunnel.measureSpeedMbps() else { continue }
+            if let before, after <= before * 1.1 { continue }
             await steps.finish(2, "\(Int(after.rounded())) Mbps")
-            return .fixed(title: "Faster now", server: best, from: current,
-                          tests: allTests(statuses), seconds: seconds(since: start))
+            return .fixed(title: before == nil ? "On a fast server" : "Faster now", server: location, from: current,
+                          tests: allTests(fleet), seconds: seconds(since: start))
         }
         await steps.fail(2, "Not faster")
         return .notFixed(title: "Still slow", reason: "No server was faster.\nYour Wi-Fi or mobile signal may be the cause.", tests: [])
@@ -151,8 +157,8 @@ public struct FixEngine: Sendable {
     private func fixDrops(current: Location?, start: Date, progress: @escaping Progress) async throws -> FixOutcome {
         var steps = Steps(["Reconnecting", "Trying another server", "Check it stays connected"], progress)
         await steps.run(0, "One moment")
-        let statuses = await tunnel.measureServers()
-        let ranked = ServerPicker.ranked(statuses)
+        let fleet = await tunnel.measureServers()
+        let ranked = fleet.ranked
         guard let first = current ?? ranked.first else { return await noServers(&steps, at: 0) }
 
         await tunnel.disconnect()
@@ -185,8 +191,9 @@ public struct FixEngine: Sendable {
     private func fixHotel(current: Location?, start: Date, progress: @escaping Progress) async throws -> FixOutcome {
         var steps = Steps(["Looking for a login page", "Reconnecting", "Check the VPN works"], progress)
         await steps.run(0, "Checking the Wi-Fi")
+        // The VPN would hide the login page from this check.
+        await tunnel.disconnect()
         if await network.needsWiFiLogin() {
-            await tunnel.disconnect()
             await steps.finish(0, "Found it")
             return .needsWiFiLogin
         }
@@ -194,8 +201,7 @@ public struct FixEngine: Sendable {
         try Task.checkCancellation()
 
         await steps.run(1, "Making a safe tunnel")
-        let statuses = await tunnel.measureServers()
-        var candidates = ServerPicker.ranked(statuses)
+        var candidates = await tunnel.measureServers().ranked
         if let current { candidates.removeAll { $0 == current }; candidates.insert(current, at: 0) }
         for location in candidates {
             try Task.checkCancellation()
@@ -222,16 +228,16 @@ public struct FixEngine: Sendable {
         return .notFixed(title: "Can’t reach us", reason: "None of our servers answered.\nCheck your internet and try again.", tests: [])
     }
 
-    private func test(_ l: Location, _ works: Bool, _ s: ServerStatuses) -> ServerTest {
-        ServerTest(location: l, works: works, latencyMs: s[l.id]?.latencyMs)
+    private func test(_ l: Location, _ works: Bool, _ fleet: Fleet) -> ServerTest {
+        ServerTest(location: l, works: works, latencyMs: fleet.statuses[l.id]?.latencyMs)
     }
 
-    private func allTests(_ s: ServerStatuses) -> [ServerTest] {
-        Location.all.map { test($0, s[$0.id] != nil, s) }
+    private func allTests(_ fleet: Fleet) -> [ServerTest] {
+        fleet.locations.map { test($0, fleet.statuses[$0.id] != nil, fleet) }
     }
 
-    private func ordered(_ tests: [ServerTest]) -> [ServerTest] {
-        Location.all.compactMap { l in tests.first { $0.location == l } }
+    private func ordered(_ tests: [ServerTest], _ fleet: Fleet) -> [ServerTest] {
+        fleet.locations.compactMap { l in tests.first { $0.location == l } }
     }
 
     private func seconds(since start: Date) -> Int {

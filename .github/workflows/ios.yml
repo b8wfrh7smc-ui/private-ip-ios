@@ -9,6 +9,20 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Logic tests against the real hub
+        run: |
+          (cd server && go build -o "$RUNNER_TEMP/testhub" ./cmd/testhub)
+          mkdir "$RUNNER_TEMP/hub" && "$RUNNER_TEMP/testhub" "$RUNNER_TEMP/hub" & sleep 3
+          docker run --rm --network host -e HUB_TEST_DIR=/hub -v "$RUNNER_TEMP/hub:/hub" -v "$PWD/PrivateIPCore:/w" -w /w swift:6.1-noble swift test
   test:
     # GitHub is often short of Macs, so ask for three kinds and use whichever comes.
     strategy:
@@ -19,8 +33,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - name: Logic tests
-        run: swift test --package-path PrivateIPCore
+        run: |
+          (cd server && go build -o "$RUNNER_TEMP/testhub" ./cmd/testhub)
+          mkdir "$RUNNER_TEMP/hub" && "$RUNNER_TEMP/testhub" "$RUNNER_TEMP/hub" & sleep 3
+          HUB_TEST_DIR="$RUNNER_TEMP/hub" swift test --package-path PrivateIPCore
       - name: App tests
         run: |
           xcodebuild -version

@@ -3,15 +3,22 @@ import SwiftUI
 
 struct LocationsView: View {
     @Environment(AppModel.self) private var model
+    @State private var isLoading = true
 
     var body: some View {
         Page(title: "Locations", subtitle: "All real. No fake servers.") {
             if model.isDemo { DemoBadge() }
-            ForEach(Region.allCases, id: \.self) { region in
+            if model.fleet.locations.isEmpty {
+                VStack(spacing: 12) {
+                    if isLoading { ProgressView().tint(.white) } else { Text("No server answered. Pull down to try again.").font(.app(16)).foregroundStyle(Theme.secondary) }
+                }
+                .padding(40)
+            }
+            ForEach(Region.allCases.filter { region in model.fleet.locations.contains { $0.region == region } }, id: \.self) { region in
                 Card(padding: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(region.rawValue).font(.app(15, .semibold)).foregroundStyle(Theme.secondary).padding(.leading, 8).padding(.vertical, 6)
-                        ForEach(Location.all.filter { $0.region == region }) { row($0) }
+                        ForEach(model.fleet.locations.filter { $0.region == region }) { row($0) }
                     }
                 }
             }
@@ -22,13 +29,13 @@ struct LocationsView: View {
             }
             .buttonStyle(LinkButtonStyle()).disabled(model.isAutomatic).padding(.top, 8)
         }
-        .task { await model.refreshServers() }
+        .task { await model.refreshServers(); isLoading = false }
         .refreshable { await model.refreshServers() }
     }
 
     private func row(_ location: Location) -> some View {
         let isChosen = model.shownLocation == location
-        let status = model.statuses[location.id]
+        let status = model.fleet.statuses[location.id]
         return Button { model.choose(location) } label: {
             InfoRow(icon: isChosen ? "checkmark" : "mappin.and.ellipse", title: location.city,
                     detail: status.map { "\($0.latencyMs) ms" } ?? "No answer", filled: isChosen) {

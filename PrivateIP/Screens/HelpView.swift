@@ -45,26 +45,48 @@ struct HelpView: View {
 
 struct SupportView: View {
     @Environment(AppModel.self) private var model
+    /// Not sent, so the user does not have to type it again.
+    @State private var unsent: String?
 
     var body: some View {
         Page(title: "A real person", subtitle: "Replies within 12 hours.") {
             if model.isDemo {
-                Text("Demo. Messages stay on this iPhone and nobody gets them yet.")
-                    .font(.app(14)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+                note("Demo. Messages stay on this iPhone and nobody gets them yet.")
+            } else if model.hubFailed {
+                note("Couldn’t load your messages. Check your internet.")
             }
-            ForEach(model.messages) { message in
-                Text(message.text).font(.app(17)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .background(Theme.accentFill, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 6, topTrailingRadius: 22))
-                    .padding(.leading, 60).frame(maxWidth: .infinity, alignment: .trailing)
+            ForEach(model.messages) { bubble($0) }
+            if let unsent {
+                Text(unsent).font(.app(17)).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 60)
+                Button("Not sent. Try again") { send(unsent) }.buttonStyle(LinkButtonStyle(color: Theme.bad))
             }
-            Text("Please don’t share your password or card number here.")
-                .font(.app(14)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.top, 8)
+            note(model.messages.isEmpty ? "Please don’t share your password or card number here." : "Our answer shows up here. We delete messages after 90 days.").padding(.top, 8)
         }
         .defaultScrollAnchor(model.messages.isEmpty ? .top : .bottom)
         .safeAreaInset(edge: .bottom) {
-            AIBar(placeholder: "Write a message", showsSparkle: false) { model.send($0) }.padding(.horizontal, 16).padding(.bottom, 12)
+            AIBar(placeholder: "Write a message", showsSparkle: false) { send($0) }.padding(.horizontal, 16).padding(.bottom, 12)
         }
         .navigationTitle("Support").navigationBarTitleDisplayMode(.inline)
+        .task {
+            repeat { await model.loadMessages() } while !model.isDemo && (try? await Task.sleep(for: .seconds(20))) != nil
+        }
+    }
+
+    private func send(_ text: String) {
+        Task { unsent = await model.send(text) ? nil : text }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.app(14)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
+    }
+
+    private func bubble(_ message: SupportMessage) -> some View {
+        let isTheirs = message.fromSupport
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: isTheirs ? 6 : 22, bottomTrailingRadius: isTheirs ? 22 : 6, topTrailingRadius: 22)
+        return Text(message.text).font(.app(17)).foregroundStyle(isTheirs ? .white : Theme.onAccent)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(isTheirs ? AnyShapeStyle(Color(hex: 0x2A3350)) : AnyShapeStyle(Theme.accentFill), in: shape)
+            .padding(isTheirs ? .trailing : .leading, 60).frame(maxWidth: .infinity, alignment: isTheirs ? .leading : .trailing)
+            .accessibilityLabel((isTheirs ? "Support: " : "You: ") + message.text)
     }
 }

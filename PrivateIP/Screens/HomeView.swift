@@ -47,8 +47,8 @@ struct HomeView: View {
     @ViewBuilder private var status: some View {
         switch model.connection {
         case .off: Heading(title: "Not protected", subtitle: "Tap to connect")
-        case .connecting(let l): Heading(title: "Connecting", subtitle: l.city)
-        case .paused(let until, _): Heading(title: "Paused", subtitle: "Back on at \(until.formatted(date: .omitted, time: .shortened))")
+        case .connecting(let l): Heading(title: "Connecting", subtitle: l?.city ?? "Finding the fastest city")
+        case .paused(let until, _): Heading(title: "Paused", subtitle: "Until \(until.formatted(date: .omitted, time: .shortened)). We’ll remind you.")
         case .on(_, let since):
             TimelineView(.periodic(from: since, by: 1)) { context in
                 Heading(title: "Connected", subtitle: Clock.text(context.date.timeIntervalSince(since))).monospacedDigit()
@@ -58,8 +58,8 @@ struct HomeView: View {
 
     private var locationCard: some View {
         let location = model.shownLocation
-        return InfoRow(icon: "mappin.and.ellipse", title: location.city,
-                       detail: isConnecting ? "Making a safe tunnel" : model.isAutomatic ? "Fastest for you" : location.region.rawValue) {
+        return InfoRow(icon: "mappin.and.ellipse", title: location?.city ?? "Fastest city",
+                       detail: isConnecting ? "Making a safe tunnel" : model.isAutomatic ? "Fastest for you" : location?.region.rawValue ?? "") {
             HStack(spacing: 12) {
                 if let speed = model.speedMbps {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {

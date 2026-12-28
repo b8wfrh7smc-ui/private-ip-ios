@@ -2,36 +2,54 @@
 
 iPhone VPN app in SwiftUI. iOS 17.2 or later, Xcode 16 or later.
 
-**This is a demo build. It does not protect any traffic yet**, and the app says so on screen.
+Until you set your own server in `Config/App.xcconfig`, the app runs as a **demo that does not protect any traffic**, and says so on screen.
 
-## Run
+**The real VPN has not been tried on an iPhone yet.** It needs a server, and iPhone VPNs do not run in the Simulator.
 
-Open `PrivateIP.xcodeproj` and press Run. Purchases use the local test file, so nothing is charged.
+## Run the demo
+
+Install Go (`brew install go`), open `PrivateIP.xcodeproj` and press Run. Purchases use the local test file, so nothing is charged.
+
+## Run the real VPN
+
+1. Set up the hub and at least one VPN server. See [server/README.md](server/README.md).
+2. Fill in `Config/App.xcconfig`: bundle ID, Apple team and hub name.
+3. Run on a real iPhone.
+
+## Tests
 
 ```bash
 swift test --package-path PrivateIPCore
 ```
 
-## What is real and what is demo
+To also test the app's code against the real hub:
 
-| Part | State |
+```bash
+mkdir -p /tmp/hub && (cd server && go run ./cmd/testhub /tmp/hub)
+```
+
+```bash
+HUB_TEST_DIR=/tmp/hub swift test --package-path PrivateIPCore
+```
+
+## How it works
+
+| Part | Where |
 |---|---|
-| 15 screens | Real |
-| Subscriptions, trial, restore, manage, renewal reminder | Real, through StoreKit |
-| Voice input | Real, on the iPhone only |
-| AI Help steps and checks | Real rules in `FixEngine`, run against a demo network. No AI model is used. |
-| VPN connection, delay, load, speed | Demo |
-| Kill switch, auto reconnect, public Wi-Fi, AI auto fix | Saved, but they do nothing yet |
-| Support messages | Stay on the iPhone. Nobody receives them. |
-| Devices | Always shows 1 of 5 |
+| Connect, failover, kill switch, automatic connect | `PacketTunnel` and `SystemVPN`, with WireGuard |
+| Plans, trial, restore, reminder | StoreKit. The hub checks Apple's signature itself. |
+| AI Help | Fixed rules in `FixEngine`. No AI model is used. |
+| Support, devices, deletion | The hub. You answer in the admin panel. |
+| Voice input | On the iPhone only |
 
-To add the real VPN, write one type for `Tunnel` and one for `NetworkChecker` (`PrivateIPCore/Services.swift`) and use them in `AppModel.init`.
-
-Demo sites for AI Help: `example.com` is blocked in New York only, any address with `bank` is blocked everywhere, and any address with `down` is offline.
+In the demo, AI Help knows these test sites: `example.com` is blocked in New York only, any address with `bank` is blocked everywhere, and any address with `down` is offline.
 
 ## Folders
 
 - `PrivateIP`: the app
+- `PacketTunnel`: the VPN itself, which runs outside the app
+- `Vendor/WireGuardKit`: WireGuard for Apple devices
+- `server`: hub, admin panel and VPN server
 - `PrivateIPCore`: logic with no user interface, and its tests
 - `PrivateIPUITests`: walks through every screen and saves screenshots
 - `tools/render_earth.py`: makes the globe backgrounds
@@ -40,4 +58,4 @@ See [APP_STORE_CHECKLIST.md](APP_STORE_CHECKLIST.md) before you submit.
 
 ## Credits
 
-Font: Instrument Sans, SIL Open Font License. Globe textures: `three-globe` npm package, MIT.
+Font: Instrument Sans, SIL Open Font License. Globe textures: `three-globe` npm package, MIT. WireGuardKit: MIT.

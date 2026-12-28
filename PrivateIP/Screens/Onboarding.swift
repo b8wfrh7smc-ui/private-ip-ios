@@ -24,10 +24,10 @@ struct OnboardingView: View {
                     case .data:
                         YourDataView { path.append(plan.isActive ? .allow : .price) }
                     case .price:
-                        PriceView(onClose: { model.finishOnboarding(allowed: false) }, onPaid: { path = [.allow] })
+                        PriceView(onClose: { Task { await model.finishOnboarding(allowed: false) } }, onPaid: { path = [.allow] })
                             .navigationBarBackButtonHidden()
                     case .allow:
-                        AllowVPNView { model.finishOnboarding(allowed: true) }.navigationBarBackButtonHidden()
+                        AllowVPNView { await model.finishOnboarding(allowed: true) }.navigationBarBackButtonHidden()
                     }
                 }
         }
@@ -42,9 +42,9 @@ struct PaywallFlow: View {
     var body: some View {
         NavigationStack {
             if plan.isActive {
-                AllowVPNView { model.finishOnboarding(allowed: true) }
+                AllowVPNView { await model.finishOnboarding(allowed: true) }
             } else {
-                PriceView(onClose: { model.cover = nil }, onPaid: { if model.settings.allowedVPN { model.finishOnboarding(allowed: true) } })
+                PriceView(onClose: { model.cover = nil }, onPaid: { if model.settings.allowedVPN { model.cover = nil; Task { await model.updateReminder() } } })
             }
         }
     }
@@ -53,10 +53,11 @@ struct PaywallFlow: View {
 struct WelcomeView: View {
     let onStart: () -> Void
     let onRestored: () -> Void
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 10) {
-            Heading(title: "Privacy that\njust works", subtitle: "One tap. Five fast locations.\nAI fixes problems for you.").padding(.top, 48)
+            Heading(title: "Privacy that\njust works", subtitle: "One tap. \(model.locationsText).\nAI fixes problems for you.").padding(.top, 48)
             Spacer()
             Button("Get started", action: onStart).buttonStyle(PrimaryButtonStyle())
             RestoreButton(onRestored: onRestored)
@@ -100,7 +101,7 @@ struct YourDataView: View {
             list("We never save", icon: "xmark", color: Theme.bad, ["Sites you visit", "Your IP address", "What you download"])
             list("We need these to run your plan", icon: "checkmark", color: Theme.good,
                  ["Your Apple purchase number", "If your plan is active", "A key for each device", "Messages you send to support"])
-            Text("Used only to run your plan and answer you.\nLinks you give AI Help are checked, then forgotten.\nWe never sell or share your data.")
+            Text("Used only to run your plan and answer you.\nLinks you give AI Help are checked, then forgotten.\nMessages are deleted after 90 days.\nWe never sell or share your data.")
                 .font(.app(15)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).padding(.vertical, 8)
         }
         .safeAreaInset(edge: .bottom) {
@@ -132,6 +133,7 @@ struct YourDataView: View {
 struct PriceView: View {
     let onClose: () -> Void
     let onPaid: () -> Void
+    @Environment(AppModel.self) private var model
     @Environment(PlanStore.self) private var plan
     @State private var wantsYearly = true
     @State private var buying = false
@@ -144,7 +146,7 @@ struct PriceView: View {
         Page(title: "One honest price", subtitle: "It never goes up.") {
             Card {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(["AI fixes problems for you", "Five fast locations", "5 devices, no traffic logs", "Real human support"], id: \.self) { line in
+                    ForEach(["AI fixes problems for you", model.locationsText, "5 devices, no traffic logs", "Real human support"], id: \.self) { line in
                         HStack(spacing: 14) {
                             Image(systemName: "checkmark").foregroundStyle(Theme.accent).accessibilityHidden(true)
                             Text(line).font(.app(17)).foregroundStyle(.white)
@@ -233,13 +235,20 @@ struct PriceView: View {
         buying = true
         Task {
             defer { buying = false }
-            do { if try await plan.buy(selected) { onPaid() } } catch { self.error = "The purchase didn’t go through. You were not charged." }
+            do {
+                switch try await plan.buy(selected) {
+                case .active: onPaid()
+                case .waitingForApproval: self.error = "Waiting for approval. Your plan starts as soon as it’s approved."
+                case .cancelled: break
+                }
+            } catch { self.error = "The purchase didn’t go through. You were not charged." }
         }
     }
 }
 
 struct AllowVPNView: View {
-    let onContinue: () -> Void
+    let onContinue: () async -> Void
+    @State private var isAsking = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -252,7 +261,11 @@ struct AllowVPNView: View {
                     InfoRow(icon: "xmark", title: "Not used to track you", detail: "We never save your sites")
                 }
             }
-            Button("Continue", action: onContinue).buttonStyle(PrimaryButtonStyle()).padding(.top, 50).padding(.bottom, 40)
+            Button("Continue") {
+                isAsking = true
+                Task { await onContinue(); isAsking = false }
+            }
+            .buttonStyle(PrimaryButtonStyle()).disabled(isAsking).padding(.top, 50).padding(.bottom, 40)
         }
         .padding(.horizontal, 16)
         .background { OrbOnHorizon { Orb(systemName: "shield").accessibilityHidden(true) } }

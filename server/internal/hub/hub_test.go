@@ -112,6 +112,20 @@ func TestDeviceLimitAndIsolation(t *testing.T) {
 	}
 	code, out := f.call("POST", "/v1/devices", "", map[string]any{"transaction": f.purchase("1", 30), "publicKey": key(6)})
 	f.want(409, code, out)
+	full := out["devices"].([]any)
+	if len(full) != 5 {
+		t.Fatalf("someone at the limit must see their devices: %v", out)
+	}
+	// Swapping one device for another works, but not with another customer's device.
+	victim := f.register("9", 90)
+	_, mine := f.call("GET", "/v1/devices", victim, nil)
+	code, _ = f.call("POST", "/v1/devices", "", map[string]any{"transaction": f.purchase("1", 30), "publicKey": key(6), "replace": mine["devices"].([]any)[0].(map[string]any)["id"]})
+	f.want(409, code, nil)
+	code, _ = f.call("GET", "/v1/devices", victim, nil)
+	f.want(200, code, nil)
+	f.call("DELETE", "/v1/account", victim, nil)
+	code, _ = f.call("POST", "/v1/devices", "", map[string]any{"transaction": f.purchase("1", 30), "publicKey": key(6), "replace": full[4].(map[string]any)["id"]})
+	f.want(201, code, nil)
 	// Registering the same device again is fine, and replaces its token.
 	again := f.register("1", 1)
 	code, _ = f.call("GET", "/v1/devices", tokens[0], nil)
@@ -181,6 +195,14 @@ func TestRefundsRenewalsAndReplays(t *testing.T) {
 	}
 	code, _ = f.call("POST", "/v1/plan", token, map[string]any{"transaction": f.purchase("2", 5)})
 	f.want(403, code, nil)
+	// A failed card gets Apple's extra days.
+	f.clock = f.clock.Add(time.Hour)
+	grace := f.apple.Sign(map[string]any{"signedDate": f.clock.UnixMilli(), "data": map[string]any{"signedTransactionInfo": f.purchase("1", -2),
+		"signedRenewalInfo": f.apple.Sign(map[string]any{"signedDate": f.clock.UnixMilli(), "gracePeriodExpiresDate": f.clock.AddDate(0, 0, 10).UnixMilli()})}})
+	f.call("POST", "/apple/notifications", "", map[string]any{"signedPayload": grace})
+	if active() != 1 {
+		t.Fatal("cut off during Apple's extra days")
+	}
 	// Unknown customer: Apple's message must not create one.
 	stranger := f.apple.Sign(map[string]any{"signedDate": f.clock.UnixMilli(), "data": map[string]any{"signedTransactionInfo": f.purchase("77", 5)}})
 	f.call("POST", "/apple/notifications", "", map[string]any{"signedPayload": stranger})
