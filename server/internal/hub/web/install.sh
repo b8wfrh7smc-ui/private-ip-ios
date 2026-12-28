@@ -72,7 +72,7 @@ set -e
 ip link show wg0 >/dev/null 2>&1 || ip link add wg0 type wireguard
 wg set wg0 listen-port 51820 private-key /etc/privateip/wg.key
 ip address replace 10.66.0.1/16 dev wg0
-ip -6 address replace fd66::1/64 dev wg0
+ip -6 address replace fd66::1/64 dev wg0 || echo "No IPv6 on this server. IPv4 only."
 ip link set wg0 mtu 1420 up
 nft -f /etc/privateip/rules.nft
 C
@@ -96,6 +96,8 @@ server:
 	hide-version: yes
 	prefetch: yes
 C
+
+[[ -e /proc/net/if_inet6 ]] || sed -i '/fd66::/d' /etc/unbound/unbound.conf.d/privateip.conf
 
 cat > /etc/systemd/system/privateip-node.service <<'C'
 [Unit]

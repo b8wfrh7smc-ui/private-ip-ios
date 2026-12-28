@@ -18,4 +18,6 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: go vet ./...
       - run: go test -race ./...
-      - run: bash -n internal/hub/web/install.sh
+      - run: bash -n internal/hub/web/install.sh deploy/setup-hub.sh
+      - run: sudo apt-get install -yq wireguard-tools
+      - run: sudo env "PATH=$PATH" test/e2e.sh
